@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>倒计时</title>
+  <style>
+        :root { --wind-angle: -15deg; }
+        body {
+            margin: 0; padding: 0;
+            background-image: url('https://images.unsplash.com/photo-1468581264429-2548ef9eb732?q=80&w=3840&auto=format&fit=crop');
+            background-size: cover; background-position: center bottom; background-repeat: no-repeat;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.7) 100%), 
+                        url('https://images.unsplash.com/photo-1468581264429-2548ef9eb732?q=80&w=3840&auto=format&fit=crop') no-repeat center bottom / cover;
+            color: #f0f0f0; font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            height: 100vh; overflow: hidden; position: relative; 
+            transition: --wind-angle 3s ease;
+        }
+
+        /* --- 环境特效 --- */
+        #lightning-flash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(255, 255, 255, 0.8); z-index: 6; pointer-events: none; opacity: 0; mix-blend-mode: overlay; transition: opacity 0.1s ease-out; }
+        #sea-mist { position: absolute; bottom: 0; left: 0; width: 100%; height: 40%; background: linear-gradient(to top, rgba(200, 220, 255, 0.3) 0%, transparent 100%); z-index: 7; pointer-events: none; opacity: 0; transition: opacity 3s ease; filter: blur(20px); }
+        #sea-mist.active { opacity: 1; }
+        #rain-container { position: absolute; width: 100%; height: 100%; top: 0; left: 0; z-index: 8; pointer-events: none; opacity: 0; transition: opacity 2s ease, backdrop-filter 2s ease; overflow: hidden; }
+        #rain-container.active { opacity: 1; backdrop-filter: blur(3px); }
+        .rain-layer { position: absolute; width: 120%; height: 100%; left: -10%; animation: rainFall linear infinite; transform: skewX(var(--wind-angle)); transition: transform 3s ease; }
+        .layer-1 { background-image: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"%3E%3Cpath d="M20 0 V20 M100 80 V100 M180 20 V40 M60 140 V160" stroke="rgba(255,255,255,0.2)" stroke-width="1" stroke-linecap="round"/%3E%3C/svg%3E'); background-size: 200px 200px; animation-duration: 2s; }
+        .layer-2 { background-image: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"%3E%3Cpath d="M50 0 V30 M150 100 V130" stroke="rgba(255,255,255,0.4)" stroke-width="1.5" stroke-linecap="round"/%3E%3C/svg%3E'); background-size: 200px 200px; animation-duration: 1.2s; }
+        .layer-3 { background-image: url('data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"%3E%3Cpath d="M100 0 V50" stroke="rgba(255,255,255,0.6)" stroke-width="1.5" stroke-linecap="round"/%3E%3C/svg%3E'); background-size: 260px 260px; animation-duration: 0.6s; opacity: 0.8; }
+        @keyframes rainFall { from { background-position: 0 0; } to { background-position: 0 100vh; } }
+
+        /* --- 天体样式 --- */
+        #sun { 
+            position: absolute; width: 60px; height: 60px; 
+            background: radial-gradient(circle, #fff 20%, #ffeba0 60%, #ff9f43 100%); 
+            border-radius: 50%; mix-blend-mode: screen; 
+            box-shadow: 0 0 30px 15px rgba(255, 220, 150, 0.6), 0 0 60px 30px rgba(255, 100, 50, 0.3); 
+            z-index: 5; opacity: 0; transition: all 1.5s ease-in-out; 
+            filter: blur(1px); pointer-events: none; bottom: 70%; left: -10%; 
+        }
+        #moon {
+            position: absolute; width: 55px; height: 55px;
+            background: radial-gradient(circle at 30% 30%, #ffffff, #dcdcdc, #a9a9a9);
+            border-radius: 50%; mix-blend-mode: screen;
+            box-shadow: 0 0 20px 5px rgba(200, 220, 255, 0.5), 0 0 50px 20px rgba(100, 150, 255, 0.2);
+            z-index: 5; opacity: 0; transition: all 1.5s ease-in-out;
+            pointer-events: none; bottom: 70%; left: -10%;
+        }
+
+        #weather-badge { position: absolute; top: 30px; right: 40px; font-size: 1.2rem; color: #fff; background: rgba(255, 255, 255, 0.15); padding: 8px 20px; border-radius: 30px; backdrop-filter: blur(10px); z-index: 20; display: flex; align-items: center; gap: 10px; border: 1px solid rgba(255,255,255,0.2); text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+        .content-layer { z-index: 10; display: flex; flex-direction: column; align-items: center; width: 100%; }
+        
+        h1 { font-size: 3rem; margin-bottom: 4vh; font-weight: 300; letter-spacing: 12px; color: #f8f8f8; text-transform: uppercase; text-shadow: 0 0 8px rgba(255,255,255,0.3), 0 4px 8px rgba(0,0,0,0.8); text-align: center; }
+        
+        #timer { display: flex; justify-content: center; align-items: flex-start; gap: 3vw; font-size: 11rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+        .unit-group { display: flex; flex-direction: column; align-items: center; }
+        #days { color: #f1c40f; text-shadow: 0 0 10px rgba(241, 196, 15, 0.7), 0 0 40px rgba(241, 196, 15, 0.2); }
+        #hours { color: #54a0ff; text-shadow: 0 0 10px rgba(84, 160, 255, 0.7), 0 0 40px rgba(84, 160, 255, 0.2); }
+        #minutes { color: #55efc4; text-shadow: 0 0 10px rgba(85, 239, 196, 0.7), 0 0 40px rgba(85, 239, 196, 0.2); }
+        #seconds { color: #ff7675; text-shadow: 0 0 10px rgba(255, 118, 117, 0.7), 0 0 40px rgba(255, 118, 117, 0.2); }
+        .label { font-size: 1.5rem; color: #ccc; margin-top: 20px; font-weight: 500; letter-spacing: 4px; text-transform: uppercase; text-shadow: 0 2px 4px rgba(0,0,0,0.8); }
+        #quote { margin-top: 7vh; font-size: 1.8rem; color: #fff; font-style: italic; opacity: 0.9; font-family: "KaiTi", "楷体", serif; letter-spacing: 2px; text-shadow: 0 0 8px rgba(255,255,255,0.2); max-width: 80%; text-align: center; line-height: 1.5; }
+        #quote-author { font-size: 1rem; margin-top: 10px; opacity: 0.6; font-family: "KaiTi", "楷体", serif; }
+
+        @media (max-width: 1600px) { #timer { font-size: 8rem; gap: 2vw; } h1 { font-size: 2.5rem; } }
+
+        /* --- ⚙️ 设置面板样式 --- */
+        #settings-btn { position: absolute; bottom: 30px; right: 30px; z-index: 100; width: 40px; height: 40px; cursor: pointer; opacity: 0.6; transition: all 0.5s ease; }
+        #settings-btn:hover { opacity: 1; transform: rotate(90deg); }
+        #settings-btn svg { width: 100%; height: 100%; fill: #fff; filter: drop-shadow(0 0 5px rgba(0,0,0,0.5)); }
+
+        #modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.6); z-index: 200; backdrop-filter: blur(5px); justify-content: center; align-items: center; }
+        #settings-box { background: rgba(30, 30, 30, 0.85); width: 380px; padding: 30px; border-radius: 20px; box-shadow: 0 15px 40px rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.1); color: #eee; font-family: 'PingFang SC', sans-serif; transform: translateY(20px); opacity: 0; transition: all 0.3s ease; }
+        #modal-overlay.open #settings-box { transform: translateY(0); opacity: 1; }
+
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; font-size: 0.9rem; color: #aaa; }
+        .form-group input { width: 100%; padding: 10px; border-radius: 8px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; font-size: 1rem; outline: none; box-sizing: border-box; }
+        .form-group input:focus { border-color: #54a0ff; background: rgba(255,255,255,0.15); }
+        
+        .btn-row { display: flex; gap: 10px; margin-top: 30px; }
+        button { flex: 1; padding: 12px; border: none; border-radius: 10px; font-size: 1rem; cursor: pointer; transition: all 0.2s; }
+        #btn-save { background: #54a0ff; color: #fff; font-weight: bold; }
+        #btn-save:hover { background: #2e86de; }
+        #btn-cancel { background: rgba(255,255,255,0.1); color: #ccc; }
+        #btn-cancel:hover { background: rgba(255,255,255,0.2); }
+        
+        #btn-rain-toggle { width: 100%; padding: 12px; margin-top: 10px; background: linear-gradient(90deg, #34495e, #2c3e50); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; cursor: pointer; }
+        #btn-rain-toggle:hover { filter: brightness(1.2); }
+        #btn-rain-toggle.active { background: linear-gradient(90deg, #e74c3c, #c0392b); }
+
+        .hint { font-size: 0.8rem; color: #666; margin-top: 5px; }
+  </style>
+</head>
+<body>
+  <div id="lightning-flash"></div>
+  <div id="sea-mist"></div>
+  <div id="rain-container">
+    <div class="rain-layer layer-1"></div>
+    <div class="rain-layer layer-2"></div>
+    <div class="rain-layer layer-3"></div>
+  </div>
+  <div id="sun"></div>
+  <div id="moon"></div>
+  <div id="weather-badge">
+    初始化中...
+  </div>
+  <div class="content-layer">
+    <h1 id="main-title">倒计时</h1>
+    <div id="timer">
+      <div class="unit-group">
+        <span id="days">0000</span><span class="label">Days</span>
+      </div>
+      <div class="unit-group">
+        <span id="hours">00</span><span class="label">Hours</span>
+      </div>
+      <div class="unit-group">
+        <span id="minutes">00</span><span class="label">Mins</span>
+      </div>
+      <div class="unit-group">
+        <span id="seconds">00</span><span class="label">Secs</span>
+      </div>
+    </div>
+    <div id="quote">
+      海纳百川，有容乃大
+    </div>
+    <div id="quote-author"></div>
+  </div>
+  <div id="settings-btn" onclick="openSettings()">
+    <svg viewbox="0 0 24 24">
+    <path d=
+    "M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z">
+    </path></svg>
+  </div>
+  <div id="modal-overlay">
+    <div id="settings-box">
+      <h2 style="margin-top:0">个性化设置</h2>
+      <div class="form-group">
+        <label>标题内容 (Title)</label><input type="text" id=
+        "input-title">
+      </div>
+      <div class="form-group">
+        <label>目标日期 (Target Date)</label><input type="date" id=
+        "input-date">
+      </div>
+      <div class="form-group">
+        <label>纬度 (Lat) / 经度 (Lon)</label>
+        <div style="display:flex; gap:10px;">
+          <input type="number" id="input-lat" step="0.01"
+          placeholder="纬度"><input type="number" id="input-lon"
+          step="0.01" placeholder="经度">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>地名 (选填/Override Name)</label><input type="text" id=
+        "input-location-name" placeholder=
+        "留空则自动获取 (Auto detect if empty)">
+        <div class="hint">
+          若自动定位不准，可在此手动输入地名。
+        </div>
+      </div><button id="btn-rain-toggle" onclick=
+      "toggleRainTest()">⛈️ 召唤/停止 雷雨特效</button>
+      <div class="btn-row">
+        <button id="btn-cancel" onclick=
+        "closeSettings()">取消</button><button id="btn-save" onclick=
+        "saveSettings()">保存生效</button>
+      </div>
+    </div>
+  </div>
+  <script>
+        // --- 辅助函数：将字符串日期转为本地 00:00:00 时间戳 ---
+        function getLocalMidnight(dateStr) {
+            if (!dateStr) return 0;
+            // 将 YYYY-MM-DD 拆分，显式构造为本地时间 0点
+            const [y, m, d] = dateStr.split('-').map(Number);
+            return new Date(y, m - 1, d, 0, 0, 0).getTime();
+        }
+
+        // --- 全局配置 ---
+        let config = {
+            title: localStorage.getItem('cfg_title') || "倒计时",
+            targetDate: localStorage.getItem('cfg_date') || "2050-11-12",
+            lat: localStorage.getItem('cfg_lat') || 31.16,
+            lon: localStorage.getItem('cfg_lon') || 108.43,
+            manualLocationName: localStorage.getItem('cfg_manual_loc_name') || "",
+            autoLocationName: localStorage.getItem('cfg_auto_loc_name') || ""
+        };
+
+        // 🎯 核心修改：使用辅助函数初始化时间戳
+        let targetDateTs = getLocalMidnight(config.targetDate);
+        
+        let isSunny = false;
+        let weatherDesc = "初始化...";
+        let temperature = "--";
+        let isRainTestMode = false;
+        
+        let lightningTimer = null;
+        let windTimer = null;
+
+        // DOM
+        const sunElement = document.getElementById('sun');
+        const moonElement = document.getElementById('moon'); 
+        const weatherBadge = document.getElementById('weather-badge');
+        const quoteElement = document.getElementById('quote');
+        const authorElement = document.getElementById('quote-author');
+        const mainTitle = document.getElementById('main-title');
+        const rainContainer = document.getElementById('rain-container');
+        const seaMist = document.getElementById('sea-mist');
+        const lightningFlash = document.getElementById('lightning-flash');
+        const root = document.documentElement;
+
+        const modal = document.getElementById('modal-overlay');
+        const inpTitle = document.getElementById('input-title');
+        const inpDate = document.getElementById('input-date');
+        const inpLat = document.getElementById('input-lat');
+        const inpLon = document.getElementById('input-lon');
+        const inpLocName = document.getElementById('input-location-name');
+        const btnRain = document.getElementById('btn-rain-toggle');
+
+        mainTitle.innerText = config.title;
+
+        // ================= ⚙️ 设置逻辑 =================
+        function openSettings() {
+            inpTitle.value = config.title; inpDate.value = config.targetDate;
+            inpLat.value = config.lat; inpLon.value = config.lon;
+            inpLocName.value = config.manualLocationName;
+            modal.style.display = 'flex'; setTimeout(() => modal.classList.add('open'), 10);
+        }
+        function closeSettings() {
+            modal.classList.remove('open'); setTimeout(() => modal.style.display = 'none', 300);
+        }
+        async function saveSettings() {
+            const newTitle = inpTitle.value; const newDate = inpDate.value;
+            const newLat = parseFloat(inpLat.value); const newLon = parseFloat(inpLon.value);
+            const newLocName = inpLocName.value.trim();
+
+            if(!newDate || isNaN(newLat) || isNaN(newLon)) { alert("请填写完整信息"); return; }
+
+            config.title = newTitle; config.targetDate = newDate;
+            config.lat = newLat; config.lon = newLon;
+            config.manualLocationName = newLocName;
+            
+            // 🎯 核心修改：保存时重新计算 0点 时间戳
+            targetDateTs = getLocalMidnight(config.targetDate);
+            mainTitle.innerText = config.title;
+
+            localStorage.setItem('cfg_title', config.title);
+            localStorage.setItem('cfg_date', config.targetDate);
+            localStorage.setItem('cfg_lat', config.lat);
+            localStorage.setItem('cfg_lon', config.lon);
+            localStorage.setItem('cfg_manual_loc_name', config.manualLocationName);
+
+            weatherBadge.innerText = "更新数据中...";
+            if (!config.manualLocationName) await fetchLocationName(); 
+
+            updateTimer(); checkRealWeather(); closeSettings();
+        }
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeSettings(); });
+
+        async function fetchLocationName() {
+            try {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${config.lat}&lon=${config.lon}&zoom=10&accept-language=zh-CN`;
+                const res = await fetch(url, { headers: { 'User-Agent': 'RetirementCountdown/1.0' } });
+                const data = await res.json();
+                if (data && data.address) {
+                    const addr = data.address;
+                    config.autoLocationName = addr.district || addr.county || addr.city || addr.town || "未知地点";
+                    localStorage.setItem('cfg_auto_loc_name', config.autoLocationName);
+                }
+            } catch (e) {
+                if(!config.autoLocationName) config.autoLocationName = `${config.lat.toFixed(1)},${config.lon.toFixed(1)}`;
+            }
+        }
+
+        // ================= 🌧️ 特效 & 天气逻辑 =================
+        function triggerLightning() {
+            const randomDelay = Math.random() * 8000 + 2000;
+            lightningTimer = setTimeout(() => {
+                lightningFlash.style.opacity = Math.random() * 0.4 + 0.2; 
+                setTimeout(() => { lightningFlash.style.opacity = 0; }, 100);
+                if(Math.random() > 0.7) {
+                    setTimeout(() => {
+                        lightningFlash.style.opacity = Math.random() * 0.6 + 0.2;
+                        setTimeout(() => { lightningFlash.style.opacity = 0; }, 150);
+                    }, 200);
+                }
+                triggerLightning();
+            }, randomDelay);
+        }
+
+        function updateWind() {
+            const randomAngle = -5 - Math.random() * 20; 
+            root.style.setProperty('--wind-angle', `${randomAngle}deg`);
+        }
+
+        function toggleRainTest() {
+            isRainTestMode = !isRainTestMode;
+            if (isRainTestMode) {
+                btnRain.innerText = "❌ 停止测试 (强制降雨中)";
+                btnRain.classList.add('active');
+            } else {
+                btnRain.innerText = "⛈️ 召唤/停止 雷雨特效";
+                btnRain.classList.remove('active');
+            }
+            updateSunPosition(new Date());
+        }
+
+        async function fetchDailyQuote() {
+            try {
+                const res = await fetch('https://v1.jinrishici.com/all.json');
+                const data = await res.json();
+                if(data && data.content) {
+                    quoteElement.innerHTML = data.content;
+                    if(data.author && data.origin) { authorElement.innerHTML = `— ${data.author} 《${data.origin}》`; } else { authorElement.innerHTML = ""; }
+                }
+            } catch (e) { console.error("诗词失败:", e); }
+        }
+
+        function getWeatherDescription(code) {
+            const map = {
+                0: { text: "晴朗", sunny: true }, 1: { text: "少云", sunny: true },
+                2: { text: "多云", sunny: true }, 3: { text: "阴天", sunny: false },
+                45: { text: "雾", sunny: false }, 48: { text: "凇雾", sunny: false },
+                51: { text: "毛毛雨", sunny: false }, 53: { text: "小雨", sunny: false },
+                55: { text: "中雨", sunny: false }, 61: { text: "小雨", sunny: false },
+                63: { text: "中雨", sunny: false }, 65: { text: "大雨", sunny: false },
+                80: { text: "阵雨", sunny: false }, 95: { text: "雷雨", sunny: false }
+            };
+            return map[code] || { text: "特殊天气", sunny: false };
+        }
+
+        async function checkRealWeather() {
+            try {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${config.lat}&longitude=${config.lon}&current_weather=true&timezone=Asia%2FShanghai&_=${new Date().getTime()}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (data && data.current_weather) {
+                    const code = data.current_weather.weathercode;
+                    const temp = Math.round(data.current_weather.temperature);
+                    const weatherInfo = getWeatherDescription(code);
+                    isSunny = weatherInfo.sunny;
+                    weatherDesc = weatherInfo.text;
+                    temperature = temp;
+                    console.log(`天气更新: ${weatherDesc}`);
+                    updateSunPosition(new Date());
+                }
+            } catch (e) { console.error("天气失败:", e); weatherBadge.innerText = "离线模式"; }
+        }
+
+        function updateTimer() {
+            const now = new Date();
+            const distance = targetDateTs - now.getTime();
+            if (distance < 0) { document.getElementById("timer").innerHTML = "🎉 自 由 🎉"; return; }
+            const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+            const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+            const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+            document.getElementById("days").innerText = String(days);
+            document.getElementById("hours").innerText = String(hours).padStart(2, '0');
+            document.getElementById("minutes").innerText = String(minutes).padStart(2, '0');
+            document.getElementById("seconds").innerText = String(seconds).padStart(2, '0');
+            updateSunPosition(now);
+        }
+
+        function updateSunPosition(now) {
+            const currentHour = now.getHours();
+            const currentMinute = now.getMinutes();
+            const sunrise = 6; const sunset = 18;
+            
+            let showRain = isRainTestMode; 
+            let displaySunny = isSunny;
+            
+            if (isRainTestMode) {
+                showRain = true;
+                displaySunny = false; 
+            } else {
+                showRain = weatherDesc.includes("雨") || weatherDesc.includes("雷");
+            }
+
+            const displayName = config.manualLocationName || config.autoLocationName || "未知地点";
+
+            let displayIcon = isSunny ? "☀️" : "🌥️";
+            if (currentHour < sunrise || currentHour >= sunset) displayIcon = "🌙";
+            if (showRain) displayIcon = "🌧️";
+            
+            weatherBadge.innerHTML = `${displayIcon} ${displayName} ${weatherDesc} ${temperature}°C`;
+
+            if (showRain) {
+                rainContainer.classList.add('active'); 
+                seaMist.classList.add('active');
+                if (!lightningTimer) triggerLightning();
+                if (!windTimer) { updateWind(); windTimer = setInterval(updateWind, 3000); }
+            } else {
+                rainContainer.classList.remove('active');
+                seaMist.classList.remove('active');
+                if (lightningTimer) { clearTimeout(lightningTimer); lightningTimer = null; }
+                if (windTimer) { clearInterval(windTimer); windTimer = null; }
+            }
+
+            const minHeight = 68; const climbHeight = 28; 
+            const isDaytime = currentHour >= sunrise && currentHour < sunset;
+            const isNighttime = !isDaytime;
+
+            if (isDaytime && !showRain && displaySunny) {
+                const totalDayMinutes = (sunset - sunrise) * 60;
+                const currentDayMinutes = (currentHour - sunrise) * 60 + currentMinute;
+                let percentage = currentDayMinutes / totalDayMinutes;
+                percentage = Math.max(0, Math.min(1, percentage));
+
+                const posX = percentage * 100; 
+                const posY = Math.sin(percentage * Math.PI) * climbHeight + minHeight;
+                sunElement.style.left = `calc(${posX}% - 30px)`; 
+                sunElement.style.bottom = `${posY}%`; 
+                sunElement.style.opacity = 1; 
+            } else {
+                sunElement.style.opacity = 0;
+            }
+
+            if (isNighttime && !showRain) {
+                let moonPercentage = 0;
+                if (currentHour >= 18) {
+                    const hoursPassed = currentHour - 18;
+                    const minutesPassed = hoursPassed * 60 + currentMinute;
+                    moonPercentage = minutesPassed / (12 * 60);
+                } else {
+                    const hoursPassed = currentHour + 6;
+                    const minutesPassed = hoursPassed * 60 + currentMinute;
+                    moonPercentage = minutesPassed / (12 * 60);
+                }
+                const posX = moonPercentage * 100;
+                const posY = Math.sin(moonPercentage * Math.PI) * climbHeight + minHeight;
+
+                moonElement.style.left = `calc(${posX}% - 27px)`; 
+                moonElement.style.bottom = `${posY}%`; 
+                moonElement.style.opacity = 0.9;
+            } else {
+                moonElement.style.opacity = 0;
+            }
+        }
+
+        if(!config.manualLocationName && !config.autoLocationName) fetchLocationName();
+        setInterval(updateTimer, 1000); updateTimer();
+        checkRealWeather(); setInterval(checkRealWeather, 1000 * 60 * 15);
+        fetchDailyQuote(); setInterval(fetchDailyQuote, 1000 * 60 * 60 * 24);
+
+  </script>
+</body>
+</html>
